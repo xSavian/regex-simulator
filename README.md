@@ -1,4 +1,7 @@
-# Log Lab
+# regex-simulator
+Simple service on JS + HTML for training regexp
+
+**[Открыть Log Lab](https://xsavian.github.io/regex-simulator/)**
 
 Интерактивный тренажёр поиска по логам на JavaScript. В 20 заданиях вы научитесь находить ошибки HTTP, фильтровать запросы по времени, искать параметры URL и сопоставлять поля в произвольном порядке.
 
