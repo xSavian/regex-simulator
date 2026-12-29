@@ -15,8 +15,11 @@ header b{background:#143932;color:#9cf3bd;padding:7px;border-radius:9px;font: bo
 button,summary,label{cursor:pointer}
 button{font:600 14px system-ui;color:inherit;background:white;border:1px solid #d4ddd7;border-radius:9px;padding:11px 16px}
 button:hover{border-color:#058060}
-nav{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin:9px 0 22px}
-@media(max-width:600px){nav{grid-template-columns:repeat(5,1fr)}}
+nav{display:grid;gap:8px;margin:12px 0 22px}
+nav div{display:grid;grid-template-columns:118px repeat(10,1fr);align-items:center;gap:6px}
+nav b{display:flex;align-items:center;justify-content:space-between;font-size:14px;padding-right:6px}
+nav small{font-weight:400;font-variant-numeric:tabular-nums}
+@media(max-width:720px){nav div{grid-template-columns:repeat(5,1fr)}nav b{grid-column:1/-1}nav button{padding:6px 2px}}
 nav button{flex:1;padding:9px 5px;min-width:36px}
 .done{color:#006e49;background:#d9f4e3}
 button.active,#check{background:#08664f;color:white;border-color:#08664f}
@@ -88,6 +91,9 @@ dialog code{display:inline-block;min-width:95px;margin:3px}
 <code>(?=abc)</code> дальше должно быть abc<br>
 <code>(?!abc)</code> дальше не должно быть abc<br>
 <code>\?</code> буквальный знак вопроса<br>
+<code>[a-f0-9]</code> цифра или буква от a до f<br>
+<code>[^"]+</code> один или более символов, кроме кавычки<br>
+<code>\s*</code> любое число пробельных символов<br>
 <br>Например, <code>id=\d+</code> найдёт id=42. В поле вводите только шаблон, без внешних слешей.
 </dialog>
 <script>
@@ -189,6 +195,60 @@ status=599 duration=1000ms env=prod service=api
 env=prod service=api upstream_status=500 status=404 duration=5s
 env=prod-canary service=api status=500 duration=1200ms
 service=api status=502 duration=12s env=prod`.split('\n')
+const auth=`08:00:01 user=anna result=ok ip=10.4.0.2
+08:00:02 user=anna2 result=fail ip=10.4.0.21
+08:00:03 user=bot-17 result=fail ip=10.4.0.3
+08:00:04 user=anna result=fail ip=10.4.0.20
+08:00:05 user=bot-9 result=ok ip=10.4.0.2
+08:00:06 user=bot-admin result=locked ip=10.4.0.4
+08:00:07 user=fail result=ok ip=10.4.0.8
+08:00:08 user=joanna result=locked ip=10.4.0.7
+08:00:09 user=bot-23a result=ok ip=10.4.0.5
+08:00:10 user=bot-102 result=fail ip=10.4.0.1`.split('\n')
+const artifacts=`GET /dist/app.js 200
+GET /dist/main.19af02bd.css?v=2 304
+GET /dist/vendor.09bb12ac.js 200
+GET /dist/app.js.map 200
+GET /dist/bundle.1234567.js 404
+GET /dist/appXjs 404
+GET /dist/app.css?theme=dark 200
+GET /dist/app.012345678.js 200
+GET /dist/logo.1234abcd.png 304
+GET /dist/app.1a2b3c4z.js 200
+GET /dist/app.abcdef01.js?cache=off 200
+GET /download?file=app.js 200`.split('\n')
+const events=`{"status":500,"msg":"db timeout","retry":true}
+{"status": "502", "msg": "upstream timeout", "retry": false}
+{"msg":"ok","status":200,"retry":false}
+{"status": 503, "msg": "retry later", "retry": true}
+{"upstream_status":502,"status":404,"msg":"not found","retry":false}
+{"msg": "disk full", "retry": true, "status": 507}
+{"status":5000,"msg":"","retry":false}
+{"status":429,"msg":"rate limit exceeded","retry":true}
+{"status":504,"msg":"timeout","retry":true}
+{"status":401,"msg":"not authorized","retry":false}`.split('\n')
+const rollout=`env=prod from=2.3.4 to=2.3.5 result=ok
+env=prod from=2.3.4 to=2.4.4 result=fail
+env=test from=1.10.3 to=1.10.3 result=ok
+env=prod from=1.2.3 to=1.2.30 result=fail
+env=prod from=10.3.2 to=11.3.2 result=ok
+env=test from=3.12.10 to=3.12.1 result=fail
+env=prod from=1.2.0 to=1.20.1 result=fail
+env=prod from=2.5.8 to=2.5.8 result=fail
+env=test from=4.0.0 to=4.0.1 result=ok`.split('\n')
+const payments=`service=pay env=prod status=500 duration=2s retry=0
+status=502 service=pay retry=1 duration=2000ms env=prod
+env=prod duration=1999ms service=pay status=503
+env=prod service=pay status=504 duration=2500ms
+env=test service=pay status=500 duration=12s
+env=prod service=pay-v2 status=500 duration=3s
+duration=10s status=503 env=prod service=pay retry=0
+service=pay env=prod duration=2000ms status=429
+env=prod service=pay status=502 duration=1s
+retry=10 service=pay status=503 duration=9s env=prod
+status=599 duration=15000ms env=prod service=pay
+env=prod service=pay status=404 upstream_status=500 duration=5s
+service=pay env=prod duration=2000ms status=500 retry=0`.split('\n')
 const raw=String.raw
 const tasks=[
 ['Ошибки приложения','Найдите строки с уровнем ERROR во втором столбце. Упоминания ERROR в сообщении не считаются.','Слева и справа от уровня есть пробелы. Обозначьте каждый через \\s.',raw`\sERROR\s`],
@@ -211,7 +271,35 @@ const tasks=[
 ['Ошибки между сервисами','Найдите ответы 5xx, в которых src и dst различаются. Сервисы db и db-replica считаются разными.','После dst= используйте отрицательную проверку (?!...) с обратной ссылкой и пробелом.',raw`^src=(\S+)\s+dst=(?!\1\s)\S+\s+status=5\d{2}$`,trace,'trace.log'],
 ['Поля в любом порядке','Найдите все записи с точными значениями env=prod и service=api. Поля могут идти в любом порядке. Статус и длительность любые.','От начала строки сделайте две проверки (?=.*поле). После значения ищите пробел или конец строки: дефис тоже создаёт границу слова.',raw`^(?=.*\benv=prod(?:\s|$))(?=.*\bservice=api(?:\s|$)).+`,incident,'incident.log'],
 ['Расследование инцидента','Найдите записи с env=prod, service=api, статусом 5xx в поле status и duration от одной секунды включительно. Порядок полей произвольный. Значения в s или ms — целые без ведущих нулей.','Совместите проверки полей из прошлого задания с двумя ветками для длительности. Не перепутайте status с upstream_status.',raw`^(?=.*\benv=prod(?:\s|$))(?=.*\bservice=api(?:\s|$))(?=.*\bstatus=5\d{2}\b)(?=.*\bduration=(?:[1-9]\d*s|[1-9]\d{3,}ms)\b).+`,incident,'incident.log']
+,
+['Неудачный вход','Найдите записи с результатом fail. Имя пользователя fail само по себе не означает ошибку.','Ищите значение вместе с именем поля.',raw`result=fail\b`,auth,'auth.log'],
+['Аккаунт Анны','Найдите все входы и попытки входа пользователя anna. Имена anna2 и joanna принадлежат другим людям.','Слева укажите имя поля, справа — пробел или границу слова.',raw`user=anna\b`,auth,'auth.log'],
+['Служебные аккаунты','Найдите пользователей, у которых после bot- идут только цифры, хотя бы одна.','После цифр проверьте пробел, чтобы исключить буквенные суффиксы.',raw`user=bot-\d+\s`,auth,'auth.log'],
+['Скрипты и стили','Найдите запросы к файлам .js и .css в /dist/. После расширения разрешены параметры, но не другое расширение.','Точку перед расширением экранируйте. Дальше нужен знак вопроса или пробел.',raw`/dist/[^?\s]+\.(?:js|css)[?\s]`,artifacts,'cdn.log'],
+['Версия сборки','Найдите файлы .js и .css, где прямо перед расширением стоит точка и ровно 8 символов из 0–9 и a–f. Параметры допускаются.','Соберите класс из двух диапазонов и укажите точное число повторений между точками.',raw`\.[0-9a-f]{8}\.(?:js|css)[?\s]`,artifacts,'cdn.log'],
+['Число или строка','В этих JSON-логах найдите поле status с числом от 500 до 599. Строка "502" не подходит. Пробелы после двоеточия необязательны.','Ищите ключ в кавычках и проверьте, что число целиком заканчивается перед запятой или закрывающей скобкой.',raw`"status":\s*5\d{2}\s*[,}]`,events,'events.jsonl'],
+['Два слова','Найдите поле msg, содержащее ровно два слова из строчных латинских букв с одним пробелом между ними. Внутри сообщений нет экранированных кавычек.','Ограничьте значение кавычками с двух сторон и задайте два блока букв.',raw`"msg":\s*"[a-z]+ [a-z]+"`,events,'events.jsonl'],
+['Окно через полночь','Выберите неудачные попытки входа (result=fail) с 23:55:00 по 00:04:59 включительно.','Для каждого часа составьте свою ветку с диапазоном минут, а секунды и результат проверьте после группы.',raw`^(?:23:5[5-9]|00:0[0-4]):\d{2} .*result=fail\b`,
+`23:54:59 user=anna result=fail
+23:55:00 user=anna result=fail
+23:58:01 user=bot-2 result=ok
+23:59:59 user=bot-9 result=fail
+00:00:00 user=bot-9 result=fail
+00:02:13 user=anna result=locked
+00:04:59 user=bot-2 result=fail
+00:05:00 user=anna result=fail
+00:59:59 user=bot-2 result=fail
+23:01:05 user=anna result=fail`.split('\n'),'night.log'],
+['Смена патча','Сравните версии from и to формата X.Y.Z. Найдите переходы, где X и Y остались прежними, а Z изменился в любую сторону. Числа без ведущих нулей.','Захватите X.Y и Z отдельно. Повторите первую группу после to=, а совпадение второй группы с целым Z исключите через (?!...).',raw`from=(\d+\.\d+)\.(\d+) to=\1\.(?!\2\s)\d+\s`,rollout,'deploy.log'],
+['Сбой оплаты','Найдите первые попытки оплаты с env=prod, service=pay, status от 500 до 599 и duration от 2 секунд включительно. Поле retry должно отсутствовать или равняться 0. Поля в любом порядке, числа целые без ведущих нулей, время в s или ms.','Исключите положительный retry. Для времени разделите секунды и миллисекунды на пограничную длину и все более длинные числа.',raw`^(?!.*\bretry=[1-9])(?=.*\benv=prod(?:\s|$))(?=.*\bservice=pay(?:\s|$))(?=.*\bstatus=5\d{2}\b)(?=.*\bduration=(?:(?:[2-9]|[1-9]\d+)s|(?:[2-9]\d{3}|[1-9]\d{4,})ms)\b).+`,payments,'payments.log']
 ]
+// Номера заданий постоянны: порядок обучения не меняет сохранённый прогресс.
+const groups=[
+ ['Easy',[1,2,3,4,5,6,7,21,22,23]],
+ ['Medium',[8,9,13,14,15,16,24,25,26,27]],
+ ['Hard',[10,11,12,17,18,19,20,28,29,30]]
+]
+const order=groups.flatMap(([,numbers])=>numbers.map(n=>n-1))
 const input=$('input[type=text]'), filter=$('#filter'), ignore=$('#ignore')
 let index,lines,target,worker,timer,done=new Set()
 const disk=location.origin==='http://127.0.0.1:18743'
@@ -243,13 +331,25 @@ async function save(){
 function progress(){
  $('#reset').hidden=disk||!done.size
  $('#score').textContent=`Решено: ${done.size} из ${tasks.length}`
- $('nav').replaceChildren(...tasks.map(([name],i)=>{
-   const b=document.createElement('button')
-   b.textContent=(done.has(i)?'✓ ':'')+String(i+1).padStart(2,'0')
-   b.title=name
-   b.className=i===index?'active':done.has(i)?'done':''
-   b.onclick=()=>load(i)
-   return b
+ $('nav').replaceChildren(...groups.map(([level,numbers])=>{
+   const row=document.createElement('div')
+   const label=document.createElement('b')
+   const count=document.createElement('small')
+   count.textContent=`${numbers.filter(n=>done.has(n-1)).length} / ${numbers.length}`
+   label.append(level,count)
+   row.append(label)
+   for(const number of numbers){
+     const i=number-1
+     const b=document.createElement('button')
+     b.textContent=(done.has(i)?'✓ ':'')+String(number).padStart(2,'0')
+     b.title=tasks[i][0]
+     b.setAttribute('aria-label',`${level} ${number}: ${b.title}${done.has(i)?', решено':''}`)
+     if(i===index)b.setAttribute('aria-current','step')
+     b.className=i===index?'active':done.has(i)?'done':''
+     b.onclick=()=>load(i)
+     row.append(b)
+   }
+   return row
  }))
 }
 function load(i){
@@ -257,7 +357,8 @@ function load(i){
  const [name,goal,hint,answer,source=i<4?app:web,file=i<4?'app.log':'access.log']=tasks[i]
  lines=source
  target=lines.map(line=>new RegExp(answer).test(line))
- $('#level').textContent=`Задание ${i+1} · ${i<3?'Начальный':i<7?'Средний':'Продвинутый'} уровень`
+ const [level]=groups.find(([,numbers])=>numbers.includes(i+1))
+ $('#level').textContent=`${level} · Задание ${i+1}`
  $('h1').textContent=name
  $('#goal').textContent=goal
  $('#hint').textContent=hint
@@ -345,7 +446,11 @@ function run(check){
 input.oninput=ignore.onchange=()=>run(false)
 filter.onchange=draw
 $('form').onsubmit=e=>{e.preventDefault();run(true)}
-$('#next').onclick=()=>load(tasks.findIndex((_,i)=>i>index&&!done.has(i))<0?tasks.findIndex((_,i)=>!done.has(i)):tasks.findIndex((_,i)=>i>index&&!done.has(i)))
+function nextTask(after){
+ const start=order.indexOf(after)+1
+ return [...order.slice(start),...order.slice(0,start)].find(i=>!done.has(i))??0
+}
+$('#next').onclick=()=>load(nextTask(index))
 $('#reset').onclick=()=>{
  if(!confirm('Сбросить все пройденные задания в этом браузере?'))return
  try{localStorage.removeItem(storageKey)}catch{
@@ -368,7 +473,7 @@ async function start(){
  }else{
    save()
  }
- load(Math.max(0,tasks.findIndex((_,i)=>!done.has(i))))
+ load(nextTask())
 }
 start()
 </script>
