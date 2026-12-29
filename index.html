@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Lab — регулярные выражения</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f2;color:#182f2c;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:28px 4% 50px}
+header,nav,form,.bar,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:28px}
+strong{font-size:22px;letter-spacing:-1px}
+header b{background:#143932;color:#9cf3bd;padding:7px;border-radius:9px;font: bold 19px monospace}
+.push{margin-left:auto}
+button,summary,label{cursor:pointer}
+button{font:600 14px system-ui;color:inherit;background:white;border:1px solid #d4ddd7;border-radius:9px;padding:11px 16px}
+button:hover{border-color:#058060}
+nav{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin:9px 0 22px}
+@media(max-width:600px){nav{grid-template-columns:repeat(5,1fr)}}
+nav button{flex:1;padding:9px 5px;min-width:36px}
+.done{color:#006e49;background:#d9f4e3}
+button.active,#check{background:#08664f;color:white;border-color:#08664f}
+section,dialog{background:white;border:1px solid #dce3dd;border-radius:16px;padding:clamp(16px,3vw,30px)}
+small,.row{font-size:14px;color:#59706a}
+h1{font-size:clamp(22px,4vw,30px);letter-spacing:-.8px;margin:4px 0}
+p{margin:0 0 20px}
+form{margin:16px 0 10px}
+.field{flex:1;min-width:180px;border:1px solid #aebfb7;display:flex;align-items:center;border-radius:9px;padding:0 14px;color:#00845d;font:bold 20px monospace}
+.field:focus-within{outline:2px solid #62cea3}
+input[type=text]{min-width:0;width:100%;padding:12px 8px;font:16px monospace;border:none;outline:none;color:#183632}
+#check{height:44px}
+details{margin-top:10px;font-size:14px;color:#14644e}
+summary{width:fit-content}
+code{background:#edf4ef;padding:3px 6px;border-radius:4px}
+#feedback,#answer{font-weight:600;overflow-wrap:anywhere}
+article{background:#132423;color:#dae7e4;margin-top:18px;border-radius:15px;overflow:hidden}
+.bar{background:#203532;padding:14px 20px;font-size:13px;color:#b9ccc6}
+.bar b{color:#a7efc9;font:15px monospace}
+#logs{overflow:auto;padding:12px 0;font:14px/2 'SFMono-Regular',Consolas,monospace}
+#logs div{white-space:pre;width:max-content;min-width:100%;padding-right:18px}
+i{display:inline-block;width:52px;color:#86a19a;text-align:right;margin-right:15px;font-style:normal}
+mark{background:#9befbe;border-radius:3px}
+.hit{background:#1b4137}
+.bad{background:#593631}
+.miss{background:#514527}
+dialog{max-width:min(440px,94vw)}
+dialog::backdrop{background:#10282488}
+dialog code{display:inline-block;min-width:95px;margin:3px}
+</style>
+<main>
+<header><b>&gt;_</b><strong>Log Lab</strong><button class="push" onclick="document.querySelector('dialog').showModal()">Шпаргалка</button></header>
+<div class="row"><span id="storage" role="status"></span><span class="push" id="score"></span><button id="reset" hidden>Сбросить прогресс</button></div>
+<nav aria-label="Задания"></nav>
+<section>
+<small id="level"></small>
+<h1></h1>
+<p id="goal"></p>
+<form>
+<label class="field">/<input type="text" aria-label="Регулярное выражение" placeholder="Введите регулярку" spellcheck="false" autocomplete="off" autocapitalize="off">/</label>
+<button id="check">Проверить ↵</button>
+<button type="button" id="next" hidden>Дальше →</button>
+</form>
+<div class="row"><label><input id="ignore" type="checkbox"> Без учёта регистра (i)</label><span class="push" id="feedback" role="status"></span></div>
+<details><summary>Подсказка</summary><span id="hint"></span>
+<details><summary>Показать пример решения</summary><code id="answer"></code></details></details>
+</section>
+<article>
+<div class="bar"><b id="file"></b><span id="count"></span><label class="push"><input type="checkbox" id="filter"> Только совпадения</label></div>
+<div id="logs"></div>
+</article>
+<small>JavaScript RegExp · Поиск в каждой строке отдельно. Проверяется набор найденных строк.</small>
+</main>
+<dialog>
+<button style="float:right" onclick="this.closest('dialog').close()">Закрыть</button>
+<h2>Шпаргалка</h2>
+<code>.</code> любой символ<br>
+<code>\.</code> точка<br>
+<code>\d \s \S</code> цифра, пробел, непробельный символ<br>
+<code>^ $</code> начало и конец строки<br>
+<code>\b</code> граница слова (для латиницы и цифр)<br>
+<code>[1-5]</code> одна цифра от 1 до 5<br>
+<code>[^/]</code> любой символ, кроме /<br>
+<code>* + ?</code> 0 и более, 1 и более, 0 или 1 раз<br>
+<code>{2,4}</code> от 2 до 4 повторов<br>
+<code>(ab|cd)</code> ab или cd<br>
+<code>(?:ab|cd)</code> группа без захвата<br>
+<code>(\d+) … \1</code> повтор значения первой группы<br>
+<code>(?=abc)</code> дальше должно быть abc<br>
+<code>(?!abc)</code> дальше не должно быть abc<br>
+<code>\?</code> буквальный знак вопроса<br>
+<br>Например, <code>id=\d+</code> найдёт id=42. В поле вводите только шаблон, без внешних слешей.
+</dialog>
+<script>
+const $=s=>document.querySelector(s)
+const app=`09:14:01 INFO  api     request started
+09:14:02 ERROR db      connection timeout
+09:14:03 WARN  api     retry in 2s
+09:14:04 DEBUG worker  last_level=ERROR
+09:14:05 INFO  db      connected
+09:14:06 ERROR api     upstream unavailable
+09:14:07 WARN  db      slow query
+09:14:08 INFO  worker  ERROR_COUNT=0
+09:14:09 ERROR worker  job timeout
+09:14:10 DEBUG api     message=WARN
+09:14:11 WARN  worker  Timeout while reading
+09:14:12 INFO  api     timeouts disabled`.split('\n')
+const web=`10.0.1.8 GET /health 200 4ms
+10.0.1.80 POST /login 401 158ms
+10.0.2.4 GET /orders/501 200 502ms
+10.0.1.8 GET /orders/42 503 1250ms
+10.0.12.3 POST /orders 500 999ms
+10.0.1.5 GET /orders/new 404 36ms
+10.0.2.8 GET /orders/5/items 200 2030ms
+10.0.1.8 POST /login 200 98ms
+10.0.3.2 GET /orders/123 404 17ms
+10.0.1.9 GET /metrics 502 10000ms
+10.0.2.8 POST /orders/8 403 299ms
+10.0.1.81 GET /login 302 12ms`.split('\n')
+const latency=`status=200 duration=249ms
+status=200 duration=250ms
+status=503 duration=299ms
+status=200 duration=300ms
+status=500 duration=499ms
+status=200 duration=699ms
+status=200 duration=700ms
+status=200 duration=750ms
+status=200 duration=751ms
+status=200 duration=800ms
+status=200 duration=1250ms
+status=200 timeout=500ms
+status=200 duration=749ms
+status=200 duration=240ms
+status=200 upstream_duration=550ms`.split('\n')
+const units=`status=200 duration=999ms
+status=200 duration=1s
+status=503 duration=1000ms
+status=200 duration=0s
+status=500 duration=120s
+status=200 timeout=5000ms
+status=503 duration=12500ms
+status=200 duration=1000s
+status=200 duration=10ms
+status=200 duration=9s
+status=200 upstream_duration=2s
+status=200 duration=100ms timeout=2s`.split('\n')
+const routes=`GET /api/v1/orders/42 200
+GET /api/v2/orders/7?debug=1 503
+POST /api/v2/orders/7 201
+GET /api/v1/orders/42/items?debug=1 200
+GET /api/v3/orders/12 200
+GET /api/v2/orders/99?debug=10 200
+GET /api/v1/orders/new?debug=0 400
+GET /api/v1/orders/8?page=2&debug=1&lang=ru 500
+GET /api/v2/orders/30?no_debug=1 200
+GET /api/v2/orders/5/ 301
+POST /login?user=42&debug=1 401
+GET /search?q=debug=1 200`.split('\n')
+const queue=`11:59:59 job=41 state=failed attempt=1
+12:00:00 job=42 state=failed attempt=2
+12:01:07 job=43 state=done attempt=3
+12:06:32 job=44 state=failed attempt=10
+12:09:59 job=45 state=failed attempt=1
+12:10:00 job=46 state=failed attempt=3
+12:19:00 job=47 state=failed attempt=4
+12:20:00 job=48 state=done attempt=2
+12:59:59 job=49 state=failed attempt=20
+13:04:15 job=50 state=failed attempt=5
+22:03:53 job=51 state=failed attempt=1
+23:03:02 job=52 state=failed attempt=21`.split('\n')
+const trace=`src=api dst=db status=503
+src=api dst=api status=200
+src=db dst=db-replica status=502
+src=worker-2 dst=worker-2 status=504
+src=api-v2 dst=api status=500
+src=cache dst=cache status=503
+src=db dst=api status=200
+src=worker-2 dst=worker-3 status=500
+src=api dst=api-v2 status=504
+src=db dst=db status=200`.split('\n')
+const incident=`env=prod service=api status=503 duration=1500ms
+status=500 env=stage service=api duration=3s
+service=web env=prod status=502 duration=2s
+duration=1s status=504 service=api env=prod
+env=prod service=api duration=999ms status=500
+env=prod status=200 service=api duration=4s
+service=api-v2 env=prod status=503 duration=3s
+env=prod service=api status=501 duration=0s
+status=599 duration=1000ms env=prod service=api
+env=prod service=api upstream_status=500 status=404 duration=5s
+env=prod-canary service=api status=500 duration=1200ms
+service=api status=502 duration=12s env=prod`.split('\n')
+const raw=String.raw
+const tasks=[
+['Ошибки приложения','Найдите строки с уровнем ERROR во втором столбце. Упоминания ERROR в сообщении не считаются.','Слева и справа от уровня есть пробелы. Обозначьте каждый через \\s.',raw`\sERROR\s`],
+['Два уровня','Найдите все записи с уровнем WARN или ERROR.','Объедините варианты в скобках через | и проверьте пробелы.',raw`\s(WARN|ERROR)\s`],
+['Тайм-ауты','Найдите отдельное слово timeout в любом регистре, но не timeouts.','Попробуйте границы слова и флажок i. В примере оба регистра заданы явно.',raw`\b[Tt]imeout\b`],
+['Сбой базы данных','Выберите предупреждения и ошибки сервиса db. Между полями может быть несколько пробелов.','После группы уровней пропустите один или несколько пробельных символов.',raw`\s(WARN|ERROR)\s+db\b`],
+['Один клиент','Найдите запросы с точного IP-адреса 10.0.1.8.','Закрепите начало строки, экранируйте точки и проверьте конец адреса.',raw`^10\.0\.1\.8\s`],
+['Ошибки сервера','Найдите HTTP-ответы 500–599. Статус стоит между путём и временем ответа.','Нужны пробел, пятёрка, ещё две цифры и пробел.',raw`\s5\d{2}\s`],
+['Медленные запросы','Найдите запросы длительностью от 1000 мс включительно.','Ищите не менее четырёх цифр перед ms в конце строки.',raw`\s\d{4,}ms$`],
+['Карточка заказа','Найдите только GET-запросы к /orders/ с числовым ID без дальнейшего пути.','После ID должен сразу идти пробел. Слеши пути можно вводить как есть.',raw`GET /orders/\d+\s`],
+['Неудачная запись','Найдите POST-запросы со статусом 4xx или 5xx.','Путь — это последовательность непробельных символов. Для начала статуса подойдёт [45].',raw`POST \S+ [45]\d{2} `],
+['Инцидент в подсети','Найдите ответы 5xx для клиентов из 10.0.1.0/24 с длительностью от 1000 мс.','Соедините префикс IP, произвольную середину, код статуса и длительность.',raw`^10\.0\.1\.\d+ .* 5\d{2} \d{4,}ms$`],
+['От 250 до 750 мс','Найдите значения поля duration от 250 до 750 мс включительно. Все значения целые, без ведущих нулей.','Разбейте диапазон на 250–299, 300–699, 700–749 и отдельно 750.',raw`\bduration=(?:2[5-9]\d|[3-6]\d{2}|7[0-4]\d|750)ms\b`,latency,'latency.log'],
+['Секунды и миллисекунды','Найдите duration от одной секунды включительно, без верхней границы. Значения записаны в s или ms, целыми числами без ведущих нулей.','Сделайте две ветки: положительное число секунд или не менее четырёх цифр в миллисекундах.',raw`\bduration=(?:[1-9]\d*s|[1-9]\d{3,}ms)\b`,units,'gateway.log'],
+['Окно сбоя','Найдите задания со state=failed с 12:00:00 по 12:09:59 включительно. Время стоит в начале строки.','Первая цифра минут равна нулю, вторая может быть любой.',raw`^12:0\d:\d{2} .*state=failed\b`,queue,'queue.log'],
+['Повторные попытки','Найдите неудачные задания (state=failed) с номером попытки attempt от 2 до 20 включительно. Время любое.','Разделите номера на однозначные, 10–19 и 20. Проверьте конец числа.',raw`\bstate=failed\s+attempt=(?:[2-9]|1\d|20)$`,queue,'queue.log'],
+['Две версии API','Найдите GET-запросы к /api/v1/orders/ID или /api/v2/orders/ID. ID состоит из цифр. Параметры после ? разрешены, завершающий слеш и вложенные пути — нет.','После ID добавьте необязательную группу для знака вопроса и параметров. Завершите путь пробелом.',raw`^GET /api/v[12]/orders/\d+(?:\?\S*)?\s`,routes,'routes.log'],
+['Режим отладки','Найдите запросы любого метода с точным параметром debug=1 в любой позиции. Похожие имена и значения не подходят.','Перед именем параметра стоит ? или &, после значения — & или пробел.',raw`[?&]debug=1(?=&|\s)`,routes,'routes.log'],
+['Вызов самого себя','Найдите строки, в которых значения src и dst полностью совпадают. Имена сервисов могут содержать дефисы и цифры.','Захватите имя источника в скобки и обратитесь к нему через \\1. Проверьте пробел после dst.',raw`^src=(\S+)\s+dst=\1\s`,trace,'trace.log'],
+['Ошибки между сервисами','Найдите ответы 5xx, в которых src и dst различаются. Сервисы db и db-replica считаются разными.','После dst= используйте отрицательную проверку (?!...) с обратной ссылкой и пробелом.',raw`^src=(\S+)\s+dst=(?!\1\s)\S+\s+status=5\d{2}$`,trace,'trace.log'],
+['Поля в любом порядке','Найдите все записи с точными значениями env=prod и service=api. Поля могут идти в любом порядке. Статус и длительность любые.','От начала строки сделайте две проверки (?=.*поле). После значения ищите пробел или конец строки: дефис тоже создаёт границу слова.',raw`^(?=.*\benv=prod(?:\s|$))(?=.*\bservice=api(?:\s|$)).+`,incident,'incident.log'],
+['Расследование инцидента','Найдите записи с env=prod, service=api, статусом 5xx в поле status и duration от одной секунды включительно. Порядок полей произвольный. Значения в s или ms — целые без ведущих нулей.','Совместите проверки полей из прошлого задания с двумя ветками для длительности. Не перепутайте status с upstream_status.',raw`^(?=.*\benv=prod(?:\s|$))(?=.*\bservice=api(?:\s|$))(?=.*\bstatus=5\d{2}\b)(?=.*\bduration=(?:[1-9]\d*s|[1-9]\d{3,}ms)\b).+`,incident,'incident.log']
+]
+const input=$('input[type=text]'), filter=$('#filter'), ignore=$('#ignore')
+let index,lines,target,worker,timer,done=new Set()
+const disk=location.origin==='http://127.0.0.1:18743'
+const storageKey=disk||location.protocol==='file:'?'logLab1':'log-regex-lab:progress:v1'
+const statusLine=$('#storage')
+function merge(ids){
+ for(const i of ids)if(Number.isInteger(i)&&tasks[i])done.add(i)
+}
+async function save(){
+ let cached=false
+ try{
+   merge(JSON.parse(localStorage.getItem(storageKey)||'[]'))
+   localStorage.setItem(storageKey,JSON.stringify([...done]))
+   cached=true
+ }catch{}
+ statusLine.textContent=cached?'Сохранено в браузере':'Не удалось сохранить прогресс'
+ if(!disk)return
+ statusLine.textContent='Сохранение…'
+ try{
+   const response=await fetch('/progress',{method:'POST',body:JSON.stringify([...done])})
+   if(!response.ok)throw Error()
+   merge(await response.json())
+   progress()
+   statusLine.textContent='✓ Сохранено на Mac'
+ }catch{
+   statusLine.textContent=cached?'Только в браузере · Запустите Log Lab.command':'Ошибка сохранения · Запустите Log Lab.command'
+ }
+}
+function progress(){
+ $('#reset').hidden=disk||!done.size
+ $('#score').textContent=`Решено: ${done.size} из ${tasks.length}`
+ $('nav').replaceChildren(...tasks.map(([name],i)=>{
+   const b=document.createElement('button')
+   b.textContent=(done.has(i)?'✓ ':'')+String(i+1).padStart(2,'0')
+   b.title=name
+   b.className=i===index?'active':done.has(i)?'done':''
+   b.onclick=()=>load(i)
+   return b
+ }))
+}
+function load(i){
+ index=i
+ const [name,goal,hint,answer,source=i<4?app:web,file=i<4?'app.log':'access.log']=tasks[i]
+ lines=source
+ target=lines.map(line=>new RegExp(answer).test(line))
+ $('#level').textContent=`Задание ${i+1} · ${i<3?'Начальный':i<7?'Средний':'Продвинутый'} уровень`
+ $('h1').textContent=name
+ $('#goal').textContent=goal
+ $('#hint').textContent=hint
+ $('#answer').textContent=answer
+ $('#file').textContent=file
+ document.querySelectorAll('details').forEach(d=>d.open=false)
+ input.value=''
+ filter.checked=ignore.checked=false
+ progress()
+ run(false)
+ input.focus()
+}
+// Изолируем потенциально долгий перебор в регулярном выражении.
+const script=URL.createObjectURL(new Blob([`
+onmessage=({data:[pattern,flags,lines]})=>{
+ try{
+   const re=new RegExp(pattern,flags)
+   postMessage(lines.map(line=>Array.from(line.matchAll(re),m=>[m.index,m[0]])))
+ }catch(e){postMessage(e.message)}
+}`],{type:'text/javascript'}))
+let matches,checked
+function draw(){
+ const logs=$('#logs')
+ logs.replaceChildren()
+ $('#count').textContent=`Найдено: ${matches.filter(m=>m.length).length} из ${lines.length}`
+ lines.forEach((line,i)=>{
+   const hit=matches[i].length>0
+   if(filter.checked&&!hit)return
+   const row=document.createElement('div'),num=document.createElement('i')
+   const wrong=checked&&hit!==target[i]
+   row.className=wrong?(hit?'bad':'miss'):hit?'hit':''
+   num.textContent=(wrong?(hit?'× ':'? '):hit?'✓ ':'')+(i+1)
+   row.append(num)
+   let start=0
+   for(const [pos,text] of matches[i]){
+     const mark=document.createElement('mark')
+     mark.textContent=text||'▏'
+     row.append(line.slice(start,pos),mark)
+     start=pos+text.length
+   }
+   row.append(line.slice(start))
+   logs.append(row)
+ })
+}
+function run(check){
+ worker?.terminate()
+ clearTimeout(timer)
+ checked=false
+ const feedback=$('#feedback')
+ feedback.textContent=''
+ $('#next').hidden=true
+ function reset(msg){
+   matches=lines.map(()=>[])
+   feedback.textContent=msg
+   draw()
+ }
+ if(!input.value)return reset(check?'Введите выражение':'')
+ const job=worker=new Worker(script)
+ timer=setTimeout(()=>{job.terminate();reset('Поиск занял слишком много времени. Упростите шаблон.')},800)
+ job.onmessage=({data})=>{
+   if(job!==worker)return
+   clearTimeout(timer)
+   job.terminate()
+   if(typeof data==='string')return reset('Ошибка в выражении: '+data)
+   matches=data
+   checked=check
+   if(check){
+     const missed=target.filter((yes,i)=>yes&&!matches[i].length).length
+     const extra=target.filter((yes,i)=>!yes&&matches[i].length).length
+     if(missed||extra){
+       filter.checked=false
+       feedback.textContent=`? Пропущено: ${missed} · × Лишних: ${extra}`
+     }else{
+       done.add(index)
+       save()
+       progress()
+       feedback.textContent=done.size===tasks.length?'Все задания решены!':'Верно!'
+       $('#next').hidden=done.size===tasks.length
+     }
+   }
+   draw()
+ }
+ job.postMessage([input.value,ignore.checked?'gi':'g',lines])
+}
+input.oninput=ignore.onchange=()=>run(false)
+filter.onchange=draw
+$('form').onsubmit=e=>{e.preventDefault();run(true)}
+$('#next').onclick=()=>load(tasks.findIndex((_,i)=>i>index&&!done.has(i))<0?tasks.findIndex((_,i)=>!done.has(i)):tasks.findIndex((_,i)=>i>index&&!done.has(i)))
+$('#reset').onclick=()=>{
+ if(!confirm('Сбросить все пройденные задания в этом браузере?'))return
+ try{localStorage.removeItem(storageKey)}catch{
+   statusLine.textContent='Не удалось сбросить прогресс'
+   return
+ }
+ done.clear()
+ load(0)
+ statusLine.textContent='Прогресс сброшен'
+}
+async function start(){
+ try{merge(JSON.parse(localStorage.getItem(storageKey)||'[]'))}catch{}
+ if(disk){
+   try{
+     const response=await fetch('/progress')
+     if(!response.ok)throw Error()
+     merge(await response.json())
+     save()
+   }catch{statusLine.textContent='Не удалось прочитать progress.json'}
+ }else{
+   save()
+ }
+ load(Math.max(0,tasks.findIndex((_,i)=>!done.has(i))))
+}
+start()
+</script>
+</html>
