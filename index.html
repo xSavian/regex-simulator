@@ -16,10 +16,11 @@ button,summary,label{cursor:pointer}
 button{font:600 14px system-ui;color:inherit;background:white;border:1px solid #d4ddd7;border-radius:9px;padding:11px 16px}
 button:hover{border-color:#058060}
 nav{display:grid;gap:8px;margin:12px 0 22px}
-nav div{display:grid;grid-template-columns:118px repeat(10,1fr);align-items:center;gap:6px}
+nav div{display:grid;grid-template-columns:118px repeat(12,1fr);align-items:center;gap:6px}
 nav b{display:flex;align-items:center;justify-content:space-between;font-size:14px;padding-right:6px}
 nav small{font-weight:400;font-variant-numeric:tabular-nums}
-@media(max-width:720px){nav div{grid-template-columns:repeat(5,1fr)}nav b{grid-column:1/-1}nav button{padding:6px 2px}}
+@media(max-width:850px){nav div{grid-template-columns:repeat(6,1fr)}nav b{grid-column:1/-1}nav button{padding:6px 2px}}
+@media(max-width:390px){nav div{grid-template-columns:repeat(4,1fr)}}
 nav button{flex:1;padding:9px 5px;min-width:36px}
 .done{color:#006e49;background:#d9f4e3}
 button.active,#check{background:#08664f;color:white;border-color:#08664f}
@@ -43,6 +44,9 @@ article{background:#132423;color:#dae7e4;margin-top:18px;border-radius:15px;over
 #logs div{white-space:pre;width:max-content;min-width:100%;padding-right:18px}
 i{display:inline-block;width:52px;color:#86a19a;text-align:right;margin-right:15px;font-style:normal}
 mark{background:#9befbe;border-radius:3px}
+.captures{display:block;margin:0 12px 4px 67px;color:#a6ddff;font-size:13px}
+.expected{color:#ffdc9a}
+#guide{background:#edf5f2;padding:10px 14px;border-radius:8px;font-size:14px}
 .hit{background:#1b4137}
 .bad{background:#593631}
 .miss{background:#514527}
@@ -58,6 +62,7 @@ dialog code{display:inline-block;min-width:95px;margin:3px}
 <small id="level"></small>
 <h1></h1>
 <p id="goal"></p>
+<p id="guide" hidden></p>
 <form>
 <label class="field">/<input type="text" aria-label="Регулярное выражение" placeholder="Введите регулярку" spellcheck="false" autocomplete="off" autocapitalize="off">/</label>
 <button id="check">Проверить ↵</button>
@@ -71,7 +76,7 @@ dialog code{display:inline-block;min-width:95px;margin:3px}
 <div class="bar"><b id="file"></b><span id="count"></span><label class="push"><input type="checkbox" id="filter"> Только совпадения</label></div>
 <div id="logs"></div>
 </article>
-<small>JavaScript RegExp · Поиск в каждой строке отдельно. Проверяется набор найденных строк.</small>
+<small>JavaScript RegExp · Поиск в каждой строке отдельно. <span id="rule"></span></small>
 </main>
 <dialog>
 <button style="float:right" onclick="this.closest('dialog').close()">Закрыть</button>
@@ -86,6 +91,9 @@ dialog code{display:inline-block;min-width:95px;margin:3px}
 <code>* + ?</code> 0 и более, 1 и более, 0 или 1 раз<br>
 <code>{2,4}</code> от 2 до 4 повторов<br>
 <code>(ab|cd)</code> ab или cd<br>
+<code>id=(\d+)</code> для id=42 группа №1 содержит 42<br>
+<code>(a(b))</code> №1 — ab, №2 — b. Номера идут по открывающим скобкам.<br>
+<code>(\d)+</code> захватывает только последнюю цифру, а <code>(\d+)</code> — всё число.<br>
 <code>(?:ab|cd)</code> группа без захвата<br>
 <code>(\d+) … \1</code> повтор значения первой группы<br>
 <code>(?=abc)</code> дальше должно быть abc<br>
@@ -293,15 +301,31 @@ const tasks=[
 ['Смена патча','Сравните версии from и to формата X.Y.Z. Найдите переходы, где X и Y остались прежними, а Z изменился в любую сторону. Числа без ведущих нулей.','Захватите X.Y и Z отдельно. Повторите первую группу после to=, а совпадение второй группы с целым Z исключите через (?!...).',raw`from=(\d+\.\d+)\.(\d+) to=\1\.(?!\2\s)\d+\s`,rollout,'deploy.log'],
 ['Сбой оплаты','Найдите первые попытки оплаты с env=prod, service=pay, status от 500 до 599 и duration от 2 секунд включительно. Поле retry должно отсутствовать или равняться 0. Поля в любом порядке, числа целые без ведущих нулей, время в s или ms.','Исключите положительный retry. Для времени разделите секунды и миллисекунды на пограничную длину и все более длинные числа.',raw`^(?!.*\bretry=[1-9])(?=.*\benv=prod(?:\s|$))(?=.*\bservice=pay(?:\s|$))(?=.*\bstatus=5\d{2}\b)(?=.*\bduration=(?:(?:[2-9]|[1-9]\d+)s|(?:[2-9]\d{3}|[1-9]\d{4,})ms)\b).+`,payments,'payments.log']
 ]
+const tags=`id=17 tag=api tag=slow
+id=18 tag=db-2
+id=19 old_tag=cache
+id=20 tag=web tag=api tag=web
+id=21 tag=worker-12 old_tag=worker tag=retry
+id=22 message=ok
+id=23 tag=cache tag=cache`.split('\n')
+// Последнее поле задаёт подписи проверяемых групп в порядке открывающих скобок.
+tasks.push(
+ ['Имя пользователя','Из каждой строки извлеките в группу №1 значение user без знака равенства и пробелов. Например, из user=bot-17 получится bot-17.','Круглые скобки ставьте только вокруг значения. Имя заканчивается перед пробелом.',raw`\buser=(\S+)`,auth,'auth.log',['пользователь']],
+ ['Число без единиц','Из поля duration извлеките в группу №1 только число миллисекунд. Пропустите секунды, timeout и upstream_duration.','Оставьте duration= и ms за скобками. Повторение цифр должно быть внутри группы.',raw`\bduration=(\d+)ms\b`,units,'gateway.log',['миллисекунды']],
+ ['Версия и номер заказа','Для GET-запросов к /api/v1/orders/ID и /api/v2/orders/ID извлеките №1 — версию с буквой v, №2 — числовой ID. Параметры разрешены, слеш и вложенные пути после ID — нет.','Проверьте конец ID через класс из пробела и вопросительного знака. Для служебных скобок используйте (?:...).',raw`^GET /api/(v[12])/orders/(\d+)[?\s]`,routes,'routes.log',['версия','ID']],
+ ['Все метки события','Извлеките каждое значение tag в группу №1 отдельного совпадения. Сохраните порядок и повторы. Поле old_tag не подходит.','Поиск уже глобальный. Опишите одну метку и проверьте границу перед tag. Не повторяйте саму группу.',raw`\btag=(\S+)`,tags,'tags.log',['метка']],
+ ['Вложенные группы','Для каждой строки извлеките целевую версию to: №1 — всю версию X.Y.Z, №2 — X, №3 — Y, №4 — Z. Версия from не нужна.','Внешняя пара скобок открывается первой. Внутри неё разместите три группы цифр, разделённые буквальными точками.',raw`\bto=((\d+)\.(\d+)\.(\d+))`,rollout,'deploy.log',['версия','major','minor','patch']],
+ ['Поля в заданном порядке','Для всех строк с точным env=prod извлеките №1 — полное имя service, №2 — трёхзначный status, №3 — duration вместе с единицей. Порядок полей в логе меняется. Не берите upstream_status.','Начните с ^. Проверьте окружение и захватите значения внутри трёх проверок (?=...) в нужном порядке. Дефис в имени сервиса разрешён.',raw`^(?=.*\benv=prod(?:\s|$))(?=.*\bservice=(\S+))(?=.*\bstatus=(\d{3})\b)(?=.*\bduration=(\d+m?s)\b).+`,incident,'incident.log',['сервис','статус','время']]
+)
 // Номера заданий постоянны: порядок обучения не меняет сохранённый прогресс.
 const groups=[
- ['Easy',[1,2,3,4,5,6,7,21,22,23]],
- ['Medium',[8,9,13,14,15,16,24,25,26,27]],
- ['Hard',[10,11,12,17,18,19,20,28,29,30]]
+ ['Easy',[1,2,3,4,5,6,7,21,22,23,31,32]],
+ ['Medium',[8,9,13,14,15,16,24,25,26,27,33,34]],
+ ['Hard',[10,11,12,17,18,19,20,28,29,30,35,36]]
 ]
 const order=groups.flatMap(([,numbers])=>numbers.map(n=>n-1))
 const input=$('input[type=text]'), filter=$('#filter'), ignore=$('#ignore')
-let index,lines,target,worker,timer,done=new Set()
+let index,lines,target,labels,expected,worker,timer,done=new Set()
 const disk=location.origin==='http://127.0.0.1:18743'
 const storageKey=disk||location.protocol==='file:'?'logLab1':'log-regex-lab:progress:v1'
 const statusLine=$('#storage')
@@ -356,7 +380,13 @@ function load(i){
  index=i
  const [name,goal,hint,answer,source=i<4?app:web,file=i<4?'app.log':'access.log']=tasks[i]
  lines=source
- target=lines.map(line=>new RegExp(answer).test(line))
+ labels=tasks[i][6]
+ const reference=new RegExp(answer,'g')
+ expected=lines.map(line=>Array.from(line.matchAll(reference),m=>m.slice(1)))
+ target=expected.map(row=>row.length>0)
+ $('#guide').hidden=!labels
+ $('#guide').textContent=labels?'Захватите в скобки: '+labels.map((label,j)=>`№${j+1} — ${label}`).join(' · ')+'. Зелёным показано всё совпадение, голубым — значения групп.':''
+ $('#rule').textContent=labels?'Проверяются строки, количество совпадений, порядок и точные значения всех групп.':'Проверяется набор найденных строк.'
  const [level]=groups.find(([,numbers])=>numbers.includes(i+1))
  $('#level').textContent=`${level} · Задание ${i+1}`
  $('h1').textContent=name
@@ -376,10 +406,25 @@ const script=URL.createObjectURL(new Blob([`
 onmessage=({data:[pattern,flags,lines]})=>{
  try{
    const re=new RegExp(pattern,flags)
-   postMessage(lines.map(line=>Array.from(line.matchAll(re),m=>[m.index,m[0]])))
+   postMessage(lines.map(line=>Array.from(line.matchAll(re),m=>[m.index,m[0],m.slice(1)])))
  }catch(e){postMessage(e.message)}
 }`],{type:'text/javascript'}))
 let matches,checked
+function wrongGroups(i){
+ if(!labels||!target[i]||!matches[i].length)return false
+ return matches[i].length!==expected[i].length||matches[i].some(([, ,values],j)=>{
+   const wanted=expected[i][j]
+   return values.length!==wanted.length||values.some((value,k)=>value!==wanted[k])
+ })
+}
+function showGroups(row,sets,correct=false){
+ const note=document.createElement('span')
+ note.className=correct?'captures expected':'captures'
+ note.textContent=(correct?'Ожидается: ':'')+sets.map(values=>values.length
+   ?values.map((v,k)=>`№${k+1}: ${v===undefined?'нет значения':JSON.stringify(v)}`).join('  ')
+   :'Нет групп захвата — добавьте ( )').join('  |  ')
+ row.append(note)
+}
 function draw(){
  const logs=$('#logs')
  logs.replaceChildren()
@@ -388,7 +433,7 @@ function draw(){
    const hit=matches[i].length>0
    if(filter.checked&&!hit)return
    const row=document.createElement('div'),num=document.createElement('i')
-   const wrong=checked&&hit!==target[i]
+   const wrong=checked&&(hit!==target[i]||wrongGroups(i))
    row.className=wrong?(hit?'bad':'miss'):hit?'hit':''
    num.textContent=(wrong?(hit?'× ':'? '):hit?'✓ ':'')+(i+1)
    row.append(num)
@@ -399,7 +444,9 @@ function draw(){
      row.append(line.slice(start,pos),mark)
      start=pos+text.length
    }
-   row.append(line.slice(start))
+    row.append(line.slice(start))
+   if(labels&&hit)showGroups(row,matches[i].map(m=>m[2]))
+   if(labels&&wrong&&target[i])showGroups(row,expected[i],true)
    logs.append(row)
  })
 }
@@ -428,9 +475,10 @@ function run(check){
    if(check){
      const missed=target.filter((yes,i)=>yes&&!matches[i].length).length
      const extra=target.filter((yes,i)=>!yes&&matches[i].length).length
-     if(missed||extra){
+     const incorrect=target.filter((_,i)=>wrongGroups(i)).length
+     if(missed||extra||incorrect){
        filter.checked=false
-       feedback.textContent=`? Пропущено: ${missed} · × Лишних: ${extra}`
+       feedback.textContent=`? Пропущено: ${missed} · × Лишних: ${extra}`+(incorrect?` · Ошибки в группах: ${incorrect}`:'')
      }else{
        done.add(index)
        save()
